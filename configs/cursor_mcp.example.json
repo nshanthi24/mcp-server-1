@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "google-workspace-mcp": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "C:/Users/ACER/Projects/MCP_Server",
+        "server.py",
+        "--transport",
+        "stdio"
+      ],
+      "env": {
+        "GOOGLE_CREDENTIALS_PATH": "C:/Users/ACER/Projects/MCP_Server/credentials.json",
+        "GOOGLE_TOKEN_PATH": "C:/Users/ACER/Projects/MCP_Server/token.json"
+      }
+    }
+  }
+}
