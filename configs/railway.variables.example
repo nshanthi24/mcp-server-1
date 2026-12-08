@@ -1,17 +1,15 @@
-# Example Railway Variables (RAW editor).
-# Do NOT put real secrets in git. Generate a filled file with:
+# Example cloud env vars for Vercel (or Railway).
+# Generate a filled file with:
 #   powershell -ExecutionPolicy Bypass -File .\scripts\prepare_railway_secrets.ps1
-# which writes .railway/variables.env (gitignored).
+# → .railway/variables.env (gitignored)
 
 MCP_TRANSPORT=http
 MCP_HOST=0.0.0.0
 MCP_API_KEY=replace-with-openssl-rand-hex-32
-GOOGLE_CREDENTIALS_PATH=/secrets/credentials.json
-GOOGLE_TOKEN_PATH=/secrets/token.json
+GOOGLE_CREDENTIALS_PATH=/tmp/google-secrets/credentials.json
+GOOGLE_TOKEN_PATH=/tmp/google-secrets/token.json
 LOG_LEVEL=INFO
 
-# Option B (no volume): paste base64 from prepare_railway_secrets.ps1
+# Required on Vercel (ephemeral disk — decode at runtime)
 # GOOGLE_CREDENTIALS_B64=
 # GOOGLE_TOKEN_B64=
-
-# PORT is injected automatically by Railway — do not set it manually.

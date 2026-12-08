@@ -1,4 +1,4 @@
-﻿# Encode local Google secrets for Railway Variables (Option B).
+﻿# Encode local Google secrets for Vercel / Railway environment variables.
 # Usage (from repo root):
 #   powershell -ExecutionPolicy Bypass -File .\scripts\prepare_railway_secrets.ps1
 
@@ -27,17 +27,18 @@ $ApiKey = -join ((1..48) | ForEach-Object { "{0:x}" -f (Get-Random -Max 16) })
 
 $OutDir = Join-Path $Root ".railway"
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
-$OutFile = Join-Path $OutDir "variables.env"
 
+# Vercel-oriented defaults (/tmp). Also usable on Railway.
+$OutFile = Join-Path $OutDir "variables.env"
 @(
-    "# Paste these into Railway → Service → Variables"
-    "# DO NOT commit this file (gitignored)"
+    "# Paste into Vercel → Project → Settings → Environment Variables"
+    "# (or Railway Variables). DO NOT commit this file."
     ""
     "MCP_TRANSPORT=http"
     "MCP_HOST=0.0.0.0"
     "MCP_API_KEY=$ApiKey"
-    "GOOGLE_CREDENTIALS_PATH=/secrets/credentials.json"
-    "GOOGLE_TOKEN_PATH=/secrets/token.json"
+    "GOOGLE_CREDENTIALS_PATH=/tmp/google-secrets/credentials.json"
+    "GOOGLE_TOKEN_PATH=/tmp/google-secrets/token.json"
     "LOG_LEVEL=INFO"
     ""
     "GOOGLE_CREDENTIALS_B64=$CredsB64"
@@ -45,10 +46,12 @@ $OutFile = Join-Path $OutDir "variables.env"
 ) | Set-Content -LiteralPath $OutFile -Encoding utf8
 
 Write-Host "Credentials source: $CredsPath"
-Write-Host "Wrote Railway variables to: $OutFile"
+Write-Host "Wrote env file to: $OutFile"
 Write-Host ""
-Write-Host "Next:"
-Write-Host "  1. Open Railway → your service → Variables"
-Write-Host "  2. Import/RAW paste from .railway/variables.env"
-Write-Host "  3. Generate a public domain and deploy"
-Write-Host "  4. Test: curl https://<domain>/health"
+Write-Host "Vercel next steps:"
+Write-Host "  1. Import GitHub repo on vercel.com"
+Write-Host "  2. Add each variable from .railway/variables.env"
+Write-Host "  3. Deploy"
+Write-Host "  4. Test: https://<project>.vercel.app/health"
+Write-Host "  5. MCP URL: https://<project>.vercel.app/mcp"
+Write-Host "     Header: Authorization: Bearer <MCP_API_KEY>"

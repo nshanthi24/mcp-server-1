@@ -88,14 +88,17 @@ Expose via HTTPS (ngrok / Cloudflare Tunnel / reverse proxy) for cloud clients.
 uv run pytest
 ```
 
-## Deploy (Railway)
+## Deploy (Vercel)
 
 See [`deployment.md`](deployment.md). Quick path:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\prepare_railway_secrets.ps1
-# Paste .railway/variables.env into Railway Variables, then deploy from GitHub (Dockerfile)
+# Paste .railway/variables.env into Vercel → Settings → Environment Variables
+# Deploy the GitHub repo (entrypoint: app.py)
 ```
+
+MCP URL after deploy: `https://<project>.vercel.app/mcp` with `Authorization: Bearer <MCP_API_KEY>`.
 
 ## Project layout
 

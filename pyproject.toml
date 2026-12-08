@@ -37,3 +37,7 @@ asyncio_default_fixture_loop_scope = "function"
 
 [tool.uv]
 package = true
+
+# Vercel Python runtime entrypoint (module:variable)
+[tool.vercel]
+entrypoint = "app:app"

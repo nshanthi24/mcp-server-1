@@ -1,155 +1,104 @@
-# Deploying Google Workspace MCP Server on Railway
+# Deploying Google Workspace MCP Server on Vercel
 
-This guide deploys the MCP server as a **long-running HTTP service** on [Railway](https://railway.app). Remote agents connect to Streamable HTTP at `/mcp` with a Bearer `MCP_API_KEY`.
+This project deploys as a **Vercel Python Function** exposing FastMCP Streamable HTTP at `/mcp` (stateless).
 
-> **Why not Vercel?** This app is a persistent Python process with MCP streaming sessions and a Google OAuth token file. Railway (containers) fits; Vercel serverless does not.
+> Railway/Docker remains supported via `Dockerfile`, but this guide focuses on **Vercel**.
 
 ---
 
-## 1. What you are deploying
+## 1. What you get
 
 | Item | Value |
 |------|--------|
-| Transport | `http` (Streamable HTTP) |
-| MCP endpoint | `https://<your-domain>/mcp` |
-| Health check | `GET /health` → `{"ok": true, ...}` |
-| Auth (MCP) | `Authorization: Bearer <MCP_API_KEY>` |
-| Auth (Google) | Pre-generated `token.json` + OAuth client JSON |
-| Process entry | `scripts/docker_entrypoint.py` (secrets bootstrap → HTTP server) |
-
-Local `stdio` mode is for Cursor/Claude Desktop only. **Railway always uses HTTP.**
+| Entrypoint | [`app.py`](app.py) → top-level ASGI `app` |
+| MCP URL | `https://<project>.vercel.app/mcp` |
+| Health | `https://<project>.vercel.app/health` |
+| Auth | `Authorization: Bearer <MCP_API_KEY>` |
+| Mode | `stateless_http=True` (required for serverless) |
+| Secrets | `GOOGLE_*_B64` decoded into `/tmp/google-secrets/` at runtime |
 
 ---
 
-## 2. Prerequisites
+## 2. Limits to know (Vercel)
 
-1. Railway account ([railway.app](https://railway.app))
-2. This repo on GitHub (or deploy via Railway CLI)
-3. GCP project with **Gmail API** + **Google Docs API** enabled
-4. OAuth client JSON (`credentials.json` or `client_secret_*.json`)
-5. **`token.json` already generated locally** (you already have this)
-
-Railway cannot open a browser for Google consent. Upload the existing token.
+- **Serverless**: cold starts; no sticky MCP sessions (stateless mode handles this)
+- **Timeout**: `vercel.json` sets `maxDuration` to **60s** (plan limits still apply)
+- **Ephemeral disk**: `token.json` is re-materialized from `GOOGLE_TOKEN_B64` each cold start
+- Prefer **Hobby/Pro** with enough function duration for Gmail/Docs API calls
 
 ---
 
-## 3. Security rules
+## 3. Prerequisites
 
-- **Never commit** `token.json`, `credentials.json`, `client_secret_*.json`, `.env`, or `.railway/`
-- Inject secrets via Railway **Variables** (base64) and/or a **Volume** at `/secrets`
-- Use a long random `MCP_API_KEY`
-- Keep **replicas = 1** (one Google identity / token per process)
-
----
-
-## 4. Repo deploy artifacts
-
-| File | Purpose |
-|------|---------|
-| [`Dockerfile`](Dockerfile) | Production image; runs entrypoint |
-| [`scripts/docker_entrypoint.py`](scripts/docker_entrypoint.py) | Writes secrets from `GOOGLE_*_B64` or validates mounts, then starts HTTP |
-| [`scripts/prepare_railway_secrets.ps1`](scripts/prepare_railway_secrets.ps1) | Encodes local secrets → `.railway/variables.env` |
-| [`railway.toml`](railway.toml) | Docker builder + `/health` |
-| [`.dockerignore`](`.dockerignore`) | Excludes secrets/venv from the image |
-| [`configs/railway.variables.example`](configs/railway.variables.example) | Variable template |
-
-Default in-container paths:
-
-- `/secrets/credentials.json`
-- `/secrets/token.json`
+1. Vercel account linked to GitHub
+2. Repo pushed (e.g. `nshanthi24/mcp-server-1`)
+3. Local `token.json` already generated
+4. OAuth client JSON (`client_secret_*.json` / `credentials.json`)
 
 ---
 
-## 5. Prepare secrets (local, one-time)
-
-From the project root on Windows:
+## 4. Prepare env vars (local)
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\prepare_railway_secrets.ps1
 ```
 
-This reads your local `client_secret_*.json` (or `credentials.json`) + `token.json` and writes:
+This writes **`.railway/variables.env`** (gitignored) including:
 
-```text
-.railway/variables.env   # gitignored — paste into Railway Variables
-```
-
-It also generates a random `MCP_API_KEY`.
-
----
-
-## 6. Environment variables
-
-| Variable | Required | Notes |
-|----------|----------|-------|
-| `MCP_TRANSPORT` | yes | `http` |
-| `MCP_HOST` | yes | `0.0.0.0` |
-| `MCP_API_KEY` | yes | Bearer token for `/mcp` |
-| `GOOGLE_CREDENTIALS_PATH` | yes | `/secrets/credentials.json` |
-| `GOOGLE_TOKEN_PATH` | yes | `/secrets/token.json` |
-| `GOOGLE_CREDENTIALS_B64` | Option B | Base64 OAuth client JSON |
-| `GOOGLE_TOKEN_B64` | Option B | Base64 `token.json` |
-| `LOG_LEVEL` | no | `INFO` |
-| `PORT` | auto | Injected by Railway |
-
-### Option B — Base64 variables (fastest first deploy)
-
-1. Run `prepare_railway_secrets.ps1`
-2. Paste `.railway/variables.env` into Railway → Variables
-3. Deploy — entrypoint decodes B64 into `/secrets` (or `/tmp/google-secrets` if the mount is not writable)
-
-### Option A — Volume at `/secrets` (better for token refresh persistence)
-
-1. Attach a Railway Volume mounted at `/secrets`
-2. Still set `MCP_*` and path vars
-3. Either upload files into the volume **or** also set `GOOGLE_*_B64` once so the first boot writes them onto the volume
+- `MCP_API_KEY`
+- `GOOGLE_CREDENTIALS_B64`
+- `GOOGLE_TOKEN_B64`
+- paths under `/tmp/google-secrets/`
 
 ---
 
-## 7. Deploy steps (GitHub → Railway)
+## 5. Deploy on Vercel
 
-1. Commit and push this repo (**secrets stay gitignored**).
-2. Railway → **New Project** → **Deploy from GitHub repo**.
-3. Select the repo. `railway.toml` selects the `Dockerfile`.
-4. Open **Variables** → paste from `.railway/variables.env`.
-5. (Optional) Add Volume mount `/secrets`.
-6. **Settings → Networking → Generate Domain**.
-7. Deploy and wait until healthy.
+1. [vercel.com](https://vercel.com) → **Add New… → Project** → import this GitHub repo  
+2. Framework preset: **Other** / Python (auto-detect `app.py` + `requirements.txt`)  
+3. **Settings → Environment Variables** → add every key from `.railway/variables.env`  
+   (Production + Preview if you want preview deploys to work)  
+4. Deploy  
+5. Open `https://<project>.vercel.app/health`
 
-### CLI
+### Required variables
+
+| Name | Required |
+|------|----------|
+| `MCP_API_KEY` | yes |
+| `GOOGLE_CREDENTIALS_B64` | yes |
+| `GOOGLE_TOKEN_B64` | yes |
+| `GOOGLE_CREDENTIALS_PATH` | recommended: `/tmp/google-secrets/credentials.json` |
+| `GOOGLE_TOKEN_PATH` | recommended: `/tmp/google-secrets/token.json` |
+| `MCP_TRANSPORT` | `http` |
+| `LOG_LEVEL` | optional |
+
+---
+
+## 6. Verify
 
 ```bash
-railway login
-railway link   # or railway init
-railway up
-railway variables set MCP_API_KEY=... # or import RAW file
-railway domain
-```
+curl -sS https://<project>.vercel.app/health
 
----
-
-## 8. Verify
-
-```bash
-curl -sS https://<your-domain>/health
-# {"ok": true, "service": "google-workspace-mcp"}
-
-curl -sS -o /dev/null -w "%{http_code}\n" https://<your-domain>/mcp
+curl -sS -o /dev/null -w "%{http_code}\n" https://<project>.vercel.app/mcp
 # expect 401 without Authorization
 ```
 
 MCP client:
 
-- URL: `https://<your-domain>/mcp`
+- Transport: **Streamable HTTP**
+- URL: `https://<project>.vercel.app/mcp`
 - Header: `Authorization: Bearer <MCP_API_KEY>`
-- `tools/list` → `send_email`, `append_to_google_doc`
 
 ```python
 import asyncio
 from fastmcp import Client
 
 async def main():
-    async with Client("https://<your-domain>/mcp", auth="<MCP_API_KEY>") as client:
+    async with Client(
+        "https://<project>.vercel.app/mcp",
+        auth="<MCP_API_KEY>",
+    ) as client:
         print(await client.list_tools())
 
 asyncio.run(main())
@@ -157,55 +106,54 @@ asyncio.run(main())
 
 ---
 
-## 9. Connect clients
+## 7. Repo files for Vercel
 
-**Remote / cloud agents** → Railway HTTPS `/mcp` + Bearer key.
-
-**Local Cursor / Claude** → keep `stdio` (see `configs/cursor_mcp.example.json`). Do not point desktop apps at Railway unless you intentionally want remote HTTP.
-
----
-
-## 10. Operations
-
-| Topic | Guidance |
-|-------|----------|
-| Logs | Railway → service → Logs (stderr) |
-| Token refresh | Server refreshes access tokens; with a writable `/secrets` volume, updated `token.json` can persist |
-| Revoked Google access | Re-run `scripts/generate_token.py` locally, re-run `prepare_railway_secrets.ps1`, update vars / volume, restart |
-| Scaling | **Replicas = 1** |
-| Sleep / cold start | Hobby plans may sleep; first request can be slow |
+| File | Role |
+|------|------|
+| [`app.py`](app.py) | ASGI `app` entry (fixes `PYTHON_ENTRYPOINT_NOT_FOUND`) |
+| [`requirements.txt`](requirements.txt) | Vercel Python installer |
+| [`vercel.json`](vercel.json) | `maxDuration` / memory |
+| [`pyproject.toml`](pyproject.toml) | `[tool.vercel] entrypoint = "app:app"` |
+| [`src/google_workspace_mcp/asgi.py`](src/google_workspace_mcp/asgi.py) | Stateless FastMCP HTTP factory |
+| [`src/google_workspace_mcp/bootstrap.py`](src/google_workspace_mcp/bootstrap.py) | B64 → `/tmp` secrets |
 
 ---
 
-## 11. Troubleshooting
+## 8. Local smoke test (optional)
 
-| Symptom | Fix |
-|---------|-----|
-| `MCP_API_KEY is required` | Set variable, redeploy |
-| `Google credentials missing` | Set `GOOGLE_CREDENTIALS_B64` or mount file |
-| `Google token missing` | Set `GOOGLE_TOKEN_B64` or mount `token.json` |
-| Interactive OAuth / TTY errors | HTTP mode never opens a browser — upload a valid token |
-| `/mcp` 401 | Wrong Bearer token |
-| Gmail/Docs 403/401 | Wrong account, scopes, or revoked token — regenerate token |
+```bash
+# Set env from .railway/variables.env first, then:
+uv run uvicorn app:app --host 127.0.0.1 --port 8000
+curl http://127.0.0.1:8000/health
+```
 
 ---
 
-## 12. Checklist
+## 9. Troubleshooting
 
-- [x] `token.json` generated locally
-- [ ] `prepare_railway_secrets.ps1` run → `.railway/variables.env` created
-- [ ] Repo pushed without secrets
-- [ ] Railway service from `Dockerfile`
-- [ ] Variables pasted (`MCP_API_KEY`, `GOOGLE_*_B64`, paths)
-- [ ] Public domain generated
-- [ ] `GET /health` OK
-- [ ] MCP `tools/list` with Bearer works
-- [ ] Replicas = 1
+| Error | Fix |
+|-------|-----|
+| `PYTHON_ENTRYPOINT_NOT_FOUND` | Ensure `app.py` is at repo root and exports `app` (already added) |
+| `MCP_API_KEY is required` | Add env var in Vercel → Production, redeploy |
+| `Google credentials/token missing` | Set both `GOOGLE_*_B64` values, redeploy |
+| Function timeout | Raise plan limits / keep tool calls small; `maxDuration` is 60 in `vercel.json` |
+| MCP client session errors | Use Streamable HTTP + Bearer; server is **stateless** |
+| 401 on `/mcp` | Wrong `MCP_API_KEY` |
 
 ---
 
-## 13. Related docs
+## 10. Checklist
 
-- [`architecture.md`](architecture.md)
-- [`README.md`](README.md)
-- [`problemStatement.md`](problemStatement.md)
+- [ ] `prepare_railway_secrets.ps1` run
+- [ ] Vercel env vars pasted (incl. both B64 secrets + `MCP_API_KEY`)
+- [ ] Deploy succeeded
+- [ ] `/health` returns ok
+- [ ] MCP client `tools/list` works with Bearer token
+
+---
+
+## 11. Related
+
+- Local stdio: [`README.md`](README.md)
+- Design: [`architecture.md`](architecture.md)
+- Optional Docker/Railway: `Dockerfile` + `railway.toml` still in repo
