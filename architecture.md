@@ -273,7 +273,7 @@ v1 may ship annotations as metadata without blocking on elicitation support.
 
 ```
 Host (Cursor / Claude Desktop)
-  spawns: uv run server.py --transport stdio
+  spawns: uv run run_server.py --transport stdio
   env: GOOGLE_* paths
   ↔ JSON-RPC on stdin/stdout
   process exits when host closes pipes
@@ -326,7 +326,7 @@ MCP_Server/
 ├── src/
 │   └── google_workspace_mcp/
 │       ├── __init__.py
-│       ├── server.py            # FastMCP CLI: stdio | http | sse
+│       ├── server.py            # FastMCP core (imported by run_server.py / app.py)
 │       ├── asgi.py              # serverless ASGI factory
 │       ├── bootstrap.py         # GOOGLE_*_B64 → filesystem secrets
 │       ├── config.py            # env loading & validation
@@ -431,7 +431,7 @@ Example registration (matches acceptance criteria):
   "mcpServers": {
     "google-workspace-mcp": {
       "command": "uv",
-      "args": ["run", "server.py", "--transport", "stdio"],
+      "args": ["run", "run_server.py", "--transport", "stdio"],
       "env": {
         "GOOGLE_CREDENTIALS_PATH": "/path/to/credentials.json",
         "GOOGLE_TOKEN_PATH": "/path/to/token.json"

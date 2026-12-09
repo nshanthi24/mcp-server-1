@@ -110,7 +110,7 @@ asyncio.run(main())
 
 | File | Role |
 |------|------|
-| [`app.py`](app.py) | ASGI `app` entry (fixes `PYTHON_ENTRYPOINT_NOT_FOUND`) |
+| [`app.py`](app.py) | FastAPI `app` entry (required by Vercel Python/FastAPI runtime) |
 | [`requirements.txt`](requirements.txt) | Vercel Python installer |
 | [`vercel.json`](vercel.json) | `maxDuration` / memory |
 | [`pyproject.toml`](pyproject.toml) | `[tool.vercel] entrypoint = "app:app"` |
@@ -133,12 +133,14 @@ curl http://127.0.0.1:8000/health
 
 | Error | Fix |
 |-------|-----|
-| `PYTHON_ENTRYPOINT_NOT_FOUND` | Ensure `app.py` is at repo root and exports `app` (already added) |
-| `MCP_API_KEY is required` | Add env var in Vercel → Production, redeploy |
-| `Google credentials/token missing` | Set both `GOOGLE_*_B64` values, redeploy |
+| `PYTHON_ENTRYPOINT_NOT_FOUND` / FastAPI not detected | Root `app.py` must export `app = FastAPI(...)` (fixed). Redeploy latest `main`. |
+| Build fails on old `server.py` | CLI entry is now `run_server.py` so Vercel does not confuse it with the API entrypoint. |
+| `MCP_API_KEY is required` | Add env var in Vercel → Production **and Preview**, redeploy |
+| `Google credentials/token missing` | Paste **`GOOGLE_*_B64` from `.railway/variables.env`** (base64), not only the raw JSON (raw JSON also works now as fallback) |
 | Function timeout | Raise plan limits / keep tool calls small; `maxDuration` is 60 in `vercel.json` |
 | MCP client session errors | Use Streamable HTTP + Bearer; server is **stateless** |
 | 401 on `/mcp` | Wrong `MCP_API_KEY` |
+| `/health` returns 503 with hint | Env vars missing/wrong on that Vercel environment — fix vars, redeploy |
 
 ---
 

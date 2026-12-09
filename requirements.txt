@@ -1,4 +1,6 @@
-# Vercel Python builder installs from requirements.txt
+# Vercel Python installer (keep in sync with pyproject.toml runtime deps)
+fastapi>=0.115.0
+uvicorn>=0.30.0
 fastmcp>=2.11.0
 google-api-python-client>=2.150.0
 google-auth-httplib2>=0.2.0

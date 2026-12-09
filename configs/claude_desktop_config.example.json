@@ -6,7 +6,7 @@
         "run",
         "--directory",
         "C:/Users/ACER/Projects/MCP_Server",
-        "server.py",
+        "run_server.py",
         "--transport",
         "stdio"
       ],

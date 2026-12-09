@@ -44,7 +44,7 @@ def main() -> None:
         args = [
             uv,
             "run",
-            "server.py",
+            "run_server.py",
             "--transport",
             "http",
             "--host",

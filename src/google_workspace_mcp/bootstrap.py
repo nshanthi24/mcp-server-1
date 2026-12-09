@@ -11,11 +11,44 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 
-def _decode_b64(value: str, label: str) -> bytes:
+def _materialize_secret_value(raw: str, label: str) -> bytes:
+    """
+    Accept either:
+    - base64 of the JSON file (preferred: GOOGLE_*_B64), or
+    - raw JSON text (if the value starts with '{' — common Vercel paste mistake)
+    """
+    value = raw.strip().strip('"').strip("'")
+    if not value:
+        raise RuntimeError(f"{label} is empty")
+
+    if value.startswith("{"):
+        logger.warning("%s looks like raw JSON; writing as-is (not base64)", label)
+        return value.encode("utf-8")
+
     try:
-        return base64.b64decode(value, validate=False)
+        decoded = base64.b64decode(value, validate=False)
     except Exception as exc:  # noqa: BLE001
         raise RuntimeError(f"Invalid base64 in {label}: {exc}") from exc
+
+    # If decode didn't produce JSON, try treating original as raw JSON fallback
+    if not decoded.lstrip().startswith(b"{") and value.startswith("eyJ"):
+        # typical base64 JSON prefix is eyJ...
+        return decoded
+    if decoded.lstrip().startswith(b"{") or decoded.lstrip().startswith(b"["):
+        return decoded
+
+    # Last resort: maybe user pasted base64 with whitespace/newlines
+    try:
+        decoded2 = base64.b64decode("".join(value.split()), validate=False)
+        if decoded2.lstrip().startswith(b"{"):
+            return decoded2
+    except Exception:
+        pass
+
+    raise RuntimeError(
+        f"{label} is not valid base64 of a JSON file and does not look like raw JSON. "
+        "Use the GOOGLE_*_B64 values from .railway/variables.env."
+    )
 
 
 def _ensure_writable_dir(preferred: Path) -> Path:
@@ -50,7 +83,7 @@ def _write_secret(path: Path, data: bytes, label: str) -> None:
         os.chmod(path, 0o600)
     except OSError:
         pass
-    logger.info("Wrote %s -> %s", label, path)
+    logger.info("Wrote %s -> %s (%s bytes)", label, path, len(data))
 
 
 def bootstrap_secrets(
@@ -61,8 +94,9 @@ def bootstrap_secrets(
     Materialize credentials/token files and update env paths.
 
     Priority:
-    1. GOOGLE_*_B64 env vars
-    2. Existing files at GOOGLE_*_PATH
+    1. GOOGLE_*_B64 (or raw JSON) env vars
+    2. GOOGLE_*_JSON env vars (raw JSON text)
+    3. Existing files at GOOGLE_*_PATH
 
     Returns (credentials_path, token_path).
     """
@@ -82,25 +116,39 @@ def bootstrap_secrets(
         creds_path = secrets_dir / "credentials.json"
         token_path = secrets_dir / "token.json"
 
-    creds_b64 = (os.environ.get("GOOGLE_CREDENTIALS_B64") or "").strip()
-    token_b64 = (os.environ.get("GOOGLE_TOKEN_B64") or "").strip()
+    creds_raw = (
+        (os.environ.get("GOOGLE_CREDENTIALS_B64") or "").strip()
+        or (os.environ.get("GOOGLE_CREDENTIALS_JSON") or "").strip()
+    )
+    token_raw = (
+        (os.environ.get("GOOGLE_TOKEN_B64") or "").strip()
+        or (os.environ.get("GOOGLE_TOKEN_JSON") or "").strip()
+    )
 
-    if creds_b64:
+    if creds_raw:
         _write_secret(
-            creds_path, _decode_b64(creds_b64, "GOOGLE_CREDENTIALS_B64"), "credentials"
+            creds_path,
+            _materialize_secret_value(creds_raw, "GOOGLE_CREDENTIALS_B64/JSON"),
+            "credentials",
         )
-    if token_b64:
-        _write_secret(token_path, _decode_b64(token_b64, "GOOGLE_TOKEN_B64"), "token")
+    if token_raw:
+        _write_secret(
+            token_path,
+            _materialize_secret_value(token_raw, "GOOGLE_TOKEN_B64/JSON"),
+            "token",
+        )
 
     if not creds_path.is_file():
         raise RuntimeError(
             f"Google credentials missing at {creds_path}. "
-            "Set GOOGLE_CREDENTIALS_B64 in Vercel/Railway env vars."
+            "Set GOOGLE_CREDENTIALS_B64 in Vercel env vars "
+            "(use the value from .railway/variables.env)."
         )
     if not token_path.is_file():
         raise RuntimeError(
             f"Google token missing at {token_path}. "
-            "Set GOOGLE_TOKEN_B64 (from local token.json) in env vars."
+            "Set GOOGLE_TOKEN_B64 in Vercel env vars "
+            "(use the value from .railway/variables.env)."
         )
 
     os.environ["GOOGLE_CREDENTIALS_PATH"] = str(creds_path.resolve())

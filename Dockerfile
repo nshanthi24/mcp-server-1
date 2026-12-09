@@ -17,7 +17,8 @@ COPY --from=ghcr.io/astral-sh/uv:0.11.13 /uv /usr/local/bin/uv
 
 COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
-COPY server.py ./
+COPY run_server.py ./
+COPY app.py ./
 COPY scripts/docker_entrypoint.py ./scripts/docker_entrypoint.py
 
 RUN uv sync --frozen --no-dev \

@@ -34,7 +34,7 @@ Place `credentials.json` in the project root (or set `GOOGLE_CREDENTIALS_PATH`).
 Run once in a terminal (opens a browser consent screen):
 
 ```bash
-uv run server.py --transport stdio
+uv run run_server.py --transport stdio
 ```
 
 After consent, `token.json` is written to `GOOGLE_TOKEN_PATH`. For headless/HTTP deploy, copy that token file onto the host.
@@ -44,7 +44,7 @@ After consent, `token.json` is written to `GOOGLE_TOKEN_PATH`. For headless/HTTP
 ### stdio (Claude Desktop / Cursor)
 
 ```bash
-uv run server.py --transport stdio
+uv run run_server.py --transport stdio
 ```
 
 Example IDE config: [`configs/cursor_mcp.example.json`](configs/cursor_mcp.example.json)
@@ -53,7 +53,7 @@ Example IDE config: [`configs/cursor_mcp.example.json`](configs/cursor_mcp.examp
 
 ```bash
 # Set MCP_API_KEY in .env first
-uv run server.py --transport http --host 127.0.0.1 --port 8000
+uv run run_server.py --transport http --host 127.0.0.1 --port 8000
 ```
 
 - MCP endpoint: `http://127.0.0.1:8000/mcp`

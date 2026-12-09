@@ -1,4 +1,4 @@
-"""CLI entrypoint for IDE configs: `uv run server.py --transport stdio`."""
+"""CLI entrypoint for IDE configs: `uv run run_server.py --transport stdio`."""
 
 from google_workspace_mcp.server import main
 
