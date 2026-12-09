@@ -26,7 +26,6 @@ def create_asgi_app():
     os.environ.setdefault("MCP_TRANSPORT", "http")
     os.environ.setdefault("MCP_HOST", "0.0.0.0")
 
-    # Serverless filesystem is ephemeral — prefer /tmp for secret materialization.
     if not os.environ.get("GOOGLE_CREDENTIALS_PATH"):
         os.environ["GOOGLE_CREDENTIALS_PATH"] = "/tmp/google-secrets/credentials.json"
     if not os.environ.get("GOOGLE_TOKEN_PATH"):
@@ -55,8 +54,12 @@ def create_asgi_app():
     services = GoogleServices(credentials)
     mcp = create_mcp(settings, services)
 
-    # Stateless mode is required on Vercel (no sticky in-memory sessions).
-    return mcp.http_app(stateless_http=True)
+    # Stateless Streamable HTTP — required on Vercel (no sticky sessions).
+    return mcp.http_app(
+        transport="streamable-http",
+        stateless_http=True,
+        json_response=True,
+    )
 
 
 def build_app_or_exit():

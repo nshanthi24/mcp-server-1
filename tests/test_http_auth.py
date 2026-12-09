@@ -14,6 +14,11 @@ def test_http_requires_api_key() -> None:
         Settings(transport=Transport.HTTP, mcp_api_key=None)
 
 
+def test_sse_requires_api_key() -> None:
+    with pytest.raises(ValidationError, match="MCP_API_KEY"):
+        Settings(transport=Transport.SSE, mcp_api_key=None)
+
+
 def test_stdio_does_not_require_api_key() -> None:
     settings = Settings(transport=Transport.STDIO, mcp_api_key=None)
     assert settings.transport == Transport.STDIO

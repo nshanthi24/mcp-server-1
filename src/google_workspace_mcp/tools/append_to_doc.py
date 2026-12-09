@@ -7,8 +7,10 @@ import time
 from typing import TYPE_CHECKING
 
 from mcp.types import ToolAnnotations
+from pydantic import ValidationError
 
 from google_workspace_mcp.errors import ToolError, result_json
+from google_workspace_mcp.schemas import AppendToGoogleDocInput
 from google_workspace_mcp.services.docs import append_text_to_doc
 
 if TYPE_CHECKING:
@@ -52,11 +54,16 @@ def register_append_to_doc(mcp: FastMCP, services: GoogleServices) -> None:
         """
         started = time.perf_counter()
         try:
-            result = append_text_to_doc(
-                services.docs,
+            params = AppendToGoogleDocInput(
                 document_id=document_id,
                 text=text,
                 add_newline=add_newline,
+            )
+            result = append_text_to_doc(
+                services.docs,
+                document_id=params.document_id,
+                text=params.text,
+                add_newline=params.add_newline,
             )
             logger.info(
                 "tool=append_to_google_doc status=ok document_id=%s chars=%s latency_ms=%.1f",
@@ -65,6 +72,13 @@ def register_append_to_doc(mcp: FastMCP, services: GoogleServices) -> None:
                 (time.perf_counter() - started) * 1000,
             )
             return result_json(result)
+        except ValidationError as exc:
+            return result_json(
+                {
+                    "status": "error",
+                    "error": f"Invalid append_to_google_doc arguments: {exc}",
+                }
+            )
         except ToolError as exc:
             logger.warning(
                 "tool=append_to_google_doc status=error error=%s latency_ms=%.1f",

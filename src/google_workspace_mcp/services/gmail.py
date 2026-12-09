@@ -9,9 +9,9 @@ from email.mime.text import MIMEText
 from typing import Any
 
 from googleapiclient.discovery import Resource
-from googleapiclient.errors import HttpError
 
-from google_workspace_mcp.errors import ToolError, map_http_error
+from google_workspace_mcp.errors import ToolError
+from google_workspace_mcp.services.retries import with_google_retries
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 MAX_BODY_CHARS = 100_000
@@ -102,15 +102,15 @@ def send_email(
         bcc=bcc_list,
     )
 
-    try:
-        sent = (
+    def _send() -> dict[str, Any]:
+        return (
             gmail.users()
             .messages()
             .send(userId="me", body={"raw": raw})
             .execute()
         )
-    except HttpError as exc:
-        raise map_http_error(exc, resource="Gmail message") from exc
+
+    sent = with_google_retries(_send, resource="Gmail message")
 
     return {
         "status": "sent",

@@ -5,9 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 from googleapiclient.discovery import Resource
-from googleapiclient.errors import HttpError
 
-from google_workspace_mcp.errors import ToolError, map_http_error
+from google_workspace_mcp.errors import ToolError
+from google_workspace_mcp.services.retries import with_google_retries
 
 MAX_TEXT_CHARS = 100_000
 
@@ -48,7 +48,7 @@ def append_text_to_doc(
 
     content = ("\n" if add_newline else "") + text
 
-    try:
+    def _append() -> dict[str, Any]:
         document = docs.documents().get(documentId=doc_id).execute()
         insert_at = compute_insert_index(document)
         docs.documents().batchUpdate(
@@ -64,8 +64,9 @@ def append_text_to_doc(
                 ]
             },
         ).execute()
-    except HttpError as exc:
-        raise map_http_error(exc, resource="Google Doc") from exc
+        return document
+
+    document = with_google_retries(_append, resource="Google Doc")
 
     return {
         "status": "appended",

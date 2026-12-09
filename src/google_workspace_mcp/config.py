@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 class Transport(str, Enum):
     STDIO = "stdio"
     HTTP = "http"
+    SSE = "sse"  # legacy MCP HTTP transport fallback
 
 
 class Settings(BaseModel):
@@ -52,10 +53,10 @@ class Settings(BaseModel):
         return value
 
     @model_validator(mode="after")
-    def _require_api_key_for_http(self) -> Settings:
-        if self.transport == Transport.HTTP and not self.mcp_api_key:
+    def _require_api_key_for_remote(self) -> Settings:
+        if self.transport in {Transport.HTTP, Transport.SSE} and not self.mcp_api_key:
             raise ValueError(
-                "MCP_API_KEY is required when transport is http. "
+                "MCP_API_KEY is required when transport is http or sse. "
                 "Set MCP_API_KEY in the environment or .env file."
             )
         return self
@@ -87,7 +88,7 @@ def load_settings(
         "google_token_path": os.getenv("GOOGLE_TOKEN_PATH", "token.json"),
         "transport": os.getenv("MCP_TRANSPORT", Transport.STDIO.value),
         "host": os.getenv("MCP_HOST", "127.0.0.1"),
-        # Railway injects PORT; prefer MCP_PORT when set, else PORT, else 8000.
+        # Cloud hosts inject PORT; prefer MCP_PORT when set, else PORT, else 8000.
         "port": int(os.getenv("MCP_PORT") or os.getenv("PORT") or "8000"),
         "mcp_api_key": os.getenv("MCP_API_KEY") or None,
         "log_level": os.getenv("LOG_LEVEL", "INFO"),

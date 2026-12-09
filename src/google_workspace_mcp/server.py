@@ -1,4 +1,4 @@
-"""FastMCP application entry: dual transport (stdio + Streamable HTTP)."""
+"""FastMCP application entry: dual transport (stdio + Streamable HTTP / SSE)."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ def configure_logging(level: str) -> None:
 def create_mcp(settings: Settings, services: GoogleServices) -> FastMCP:
     """Build a configured FastMCP server with Workspace tools registered."""
     auth = None
-    if settings.transport == Transport.HTTP:
+    if settings.transport in {Transport.HTTP, Transport.SSE}:
         assert settings.mcp_api_key is not None
         auth = build_http_auth(settings.mcp_api_key)
 
@@ -58,7 +58,7 @@ def create_mcp(settings: Settings, services: GoogleServices) -> FastMCP:
 
 def build_services(settings: Settings) -> GoogleServices:
     settings.ensure_credentials_file()
-    # Interactive browser consent is local/stdio only. Railway/HTTP must use token.json.
+    # Interactive browser consent is local/stdio only. Cloud/HTTP must use token.json.
     allow_interactive = (
         settings.transport == Transport.STDIO and sys.stdin.isatty()
     )
@@ -78,18 +78,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--transport",
         choices=[t.value for t in Transport],
         default=None,
-        help="Transport mode (default: MCP_TRANSPORT or stdio)",
+        help="Transport mode: stdio | http | sse (default: MCP_TRANSPORT or stdio)",
     )
     parser.add_argument(
         "--host",
         default=None,
-        help="HTTP bind host (default: MCP_HOST or 127.0.0.1)",
+        help="HTTP/SSE bind host (default: MCP_HOST or 127.0.0.1)",
     )
     parser.add_argument(
         "--port",
         type=int,
         default=None,
-        help="HTTP bind port (default: MCP_PORT or 8000)",
+        help="HTTP/SSE bind port (default: MCP_PORT or 8000)",
     )
     return parser.parse_args(argv)
 
@@ -124,15 +124,20 @@ def main(argv: list[str] | None = None) -> None:
 
     if settings.transport == Transport.STDIO:
         mcp.run(transport="stdio")
+        return
+
+    logger.info(
+        "MCP endpoint: http://%s:%s/mcp (Bearer MCP_API_KEY required)",
+        settings.host,
+        settings.port,
+    )
+    logger.info("Health check: http://%s:%s/health", settings.host, settings.port)
+
+    if settings.transport == Transport.SSE:
+        # Legacy SSE fallback for older MCP HTTP clients
+        mcp.run(transport="sse", host=settings.host, port=settings.port)
     else:
-        # Streamable HTTP is the FastMCP default for transport="http".
-        # Legacy SSE clients can use transport="sse" if needed.
-        logger.info(
-            "HTTP MCP endpoint: http://%s:%s/mcp (Bearer MCP_API_KEY required)",
-            settings.host,
-            settings.port,
-        )
-        logger.info("Health check: http://%s:%s/health", settings.host, settings.port)
+        # Streamable HTTP (default remote transport)
         mcp.run(transport="http", host=settings.host, port=settings.port)
 
 

@@ -313,16 +313,24 @@ If Google consent is required in non-interactive HTTP/cloud start, fail fast wit
 ```
 MCP_Server/
 ├── architecture.md
-├── problemStatement.md          # optional local copy of requirements
+├── deployment.md                # Vercel (primary) + Docker/Railway notes
+├── problemStatement.md
 ├── README.md
-├── pyproject.toml               # or package.json for TS
+├── app.py                       # Vercel ASGI entry (stateless Streamable HTTP)
+├── requirements.txt             # Vercel Python installer
+├── vercel.json
+├── Dockerfile / railway.toml    # optional container deploy
+├── pyproject.toml
 ├── .env.example
 ├── .gitignore                   # credentials.json, token.json, .env
 ├── src/
 │   └── google_workspace_mcp/
 │       ├── __init__.py
-│       ├── server.py            # FastMCP/app entry, CLI, transport switch
+│       ├── server.py            # FastMCP CLI: stdio | http | sse
+│       ├── asgi.py              # serverless ASGI factory
+│       ├── bootstrap.py         # GOOGLE_*_B64 → filesystem secrets
 │       ├── config.py            # env loading & validation
+│       ├── schemas.py           # Pydantic tool input models
 │       ├── auth/
 │       │   ├── google_oauth.py  # credentials, token, refresh
 │       │   └── http_bearer.py   # MCP_API_KEY middleware
@@ -331,15 +339,11 @@ MCP_Server/
 │       │   └── append_to_doc.py
 │       ├── services/
 │       │   ├── gmail.py
-│       │   └── docs.py
+│       │   ├── docs.py
+│       │   └── retries.py       # bounded 429/5xx retries
 │       └── errors.py            # HttpError → agent messages
 ├── tests/
-│   ├── test_schemas.py
-│   ├── test_gmail_mime.py
-│   ├── test_docs_index.py
-│   └── test_http_auth.py
 └── configs/
-    └── claude_desktop_config.example.json
 ```
 
 TypeScript variant mirrors the same layers (`src/server.ts`, `src/auth/`, `src/tools/`, `src/services/`).
@@ -463,29 +467,27 @@ Internet clients → HTTPS (ngrok / Cloudflare Tunnel / Cloud Run)
 
 ### 14.1 Local developer
 
-- `uv sync` / `npm install`
-- Place GCP OAuth client file; run once for consent
+- `uv sync`
+- Place GCP OAuth client file; run once for consent (`scripts/generate_token.py`)
 - IDE config points at `stdio`
 
-### 14.2 Remote agent lab
+### 14.2 Remote / serverless (Vercel — primary cloud path)
 
-- `--transport http --port 8000`
-- Set `MCP_API_KEY`
-- Tunnel or reverse proxy with TLS
+- Entrypoint: `app.py` (`stateless_http=True` Streamable HTTP)
+- Secrets via `GOOGLE_CREDENTIALS_B64` + `GOOGLE_TOKEN_B64` (+ `MCP_API_KEY`)
+- See [`deployment.md`](deployment.md)
 
-### 14.3 Stretch: Container
+### 14.3 Container (optional)
 
 ```
-Image: slim Python/Node base
-  + app
-  + non-root user
+Image: slim Python base + uv (Dockerfile)
 Env: GOOGLE_*, MCP_API_KEY, MCP_TRANSPORT=http
-Mount/secrets: credentials + token
-Expose: 8000
+Secrets: volume `/secrets` or B64 bootstrap
+Expose: $PORT / 8000
 Healthcheck: /health
 ```
 
-Suitable for Cloud Run, Railway, Render, ECS—token bootstrap remains the main operational constraint.
+Suitable for Railway, Cloud Run, Render, ECS when a long-lived process is preferred.
 
 ---
 

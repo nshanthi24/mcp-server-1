@@ -7,8 +7,10 @@ import time
 from typing import TYPE_CHECKING
 
 from mcp.types import ToolAnnotations
+from pydantic import ValidationError
 
 from google_workspace_mcp.errors import ToolError, result_json
+from google_workspace_mcp.schemas import SendEmailInput
 from google_workspace_mcp.services.gmail import send_email as gmail_send_email
 
 if TYPE_CHECKING:
@@ -54,13 +56,14 @@ def register_send_email(mcp: FastMCP, services: GoogleServices) -> None:
         """
         started = time.perf_counter()
         try:
+            params = SendEmailInput(to=to, subject=subject, body=body, cc=cc, bcc=bcc)
             result = gmail_send_email(
                 services.gmail,
-                to=to,
-                subject=subject,
-                body=body,
-                cc=cc,
-                bcc=bcc,
+                to=params.to,
+                subject=params.subject,
+                body=params.body,
+                cc=params.cc,
+                bcc=params.bcc,
             )
             logger.info(
                 "tool=send_email status=ok message_id=%s latency_ms=%.1f",
@@ -68,6 +71,10 @@ def register_send_email(mcp: FastMCP, services: GoogleServices) -> None:
                 (time.perf_counter() - started) * 1000,
             )
             return result_json(result)
+        except ValidationError as exc:
+            return result_json(
+                {"status": "error", "error": f"Invalid send_email arguments: {exc}"}
+            )
         except ToolError as exc:
             logger.warning(
                 "tool=send_email status=error error=%s latency_ms=%.1f",
